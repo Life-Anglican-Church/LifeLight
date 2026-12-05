@@ -21,7 +21,8 @@
 <section id="console" hidden>
   <header class="brand">
     <img alt="LifeLIGHT" src="assets/lifelight-wordmark.png">
-    <button id="connection" title="Connection options"></button>
+    <button id="connection" title="Connection options">Desk</button>
+    <button id="go-live" class="accent" hidden>Go Live</button>
     <button id="theme" aria-label="Toggle light or dark theme" title="Toggle theme">◐</button>
   </header>
   <section class="current">
@@ -30,6 +31,8 @@
     <button id="release-all" hidden>Release all adjustments</button>
   </section>
   <main id="workspace">
+    <p id="desk-status" role="status"></p>
+    <label id="master-control" class="slider" hidden><span>Master intensity</span><output id="master-value"></output><input id="master" type="range" aria-label="Master intensity"></label>
     <section id="scenes">
       <label class="selector">Scene folder <select id="folders"></select></label>
       <div id="scene-grid"></div>

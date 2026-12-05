@@ -112,3 +112,8 @@ dialog form { display: grid; gap: 12px; }
   .current { grid-column: 1; }
   main, nav { grid-column: 1 / -1; }
 }
+
+#desk-status { color: var(--muted); font-size: .875rem; margin: 2px 0 8px; }
+#master-control { margin: 0 0 8px; padding: 5px 10px; border-radius: 7px; background: var(--panel); }
+#go-live { font-weight: 700; }
+#go-live[aria-pressed=true] { background: #145546; color: #fff; }

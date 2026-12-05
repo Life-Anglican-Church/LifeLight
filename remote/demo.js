@@ -7,15 +7,17 @@ const demoState = (() => {
   const scenes = names.map((name, i) => ({ id: String(i), name, folder: folders[Number(i > 3)], playable: true }));
   const held = new Map();
   let cue = 0;
+  let master = 1;
 
   return function demoState(command) {
+    if (command?.op === 'master') master = command.value / 100;
     if (command?.op === 'cue') cue = Number(command.sceneId);
     for (const id of command?.ids ?? []) {
       if (command.op === 'release') held.delete(id);
       else held.set(id, { ...held.get(id), [command.key ?? 'colour']: command.value ?? command.rgb });
     }
     return {
-      revision: 1, folders, scenes, sceneId: String(cue), output: 'simulation',
+      revision: 1, master, folders, scenes, sceneId: String(cue), output: 'simulation',
       fixtures: positions.map(([x,y], i) => {
         const id = String(i + 1);
         const overrides = held.get(id) ?? {};
@@ -31,7 +33,7 @@ const demoState = (() => {
           } : {}) },
           footprint: {shape: moving ? 'Triangle' : 'Ellipse', falloff: 'Radial', x, y: Math.min(.86,y+.16),
             width: .34, height: .37, angle: 0, hotspotX: .5, hotspotY: .4, softness: .65 },
-          footprintOutput: colour.map(value => Math.round(value * dimmer / 100))
+          footprintOutput: colour.map(value => Math.round(value * dimmer * master / 100))
         };
       })
     };

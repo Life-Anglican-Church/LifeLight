@@ -7,8 +7,9 @@ const sliderNames = { dimmer: 'Intensity', pan: 'Pan', tilt: 'Tilt' };
 let mode;
 let snapshot;
 let fingerprint;
-let connected = false;
-let connectionError;
+let deskStatus = 'disconnected';
+let live = false;
+let lastError;
 let busy = false;
 let folder;
 let view = 'scenes';
@@ -42,7 +43,7 @@ function report(text) {
 }
 
 function canControl() {
-  return connected && !busy && ['active','simulation'].includes(snapshot?.output) && !snapshot.preview;
+  return !busy && (mode === 'demo' || (live && deskStatus === 'connected'));
 }
 
 function paint(scene) {
@@ -68,12 +69,16 @@ function showConsole() {
 }
 
 function connectionStatus() {
-  if (mode === 'demo') return 'Demo';
-  if (!connected) return connectionError ? 'Desk offline' : 'Connecting…';
-  if (snapshot.preview) return 'Desk editing';
-  if (snapshot.output === 'simulation') return 'Desk simulation';
-  if (snapshot.output !== 'active') return 'Desk unavailable';
-  return snapshot.dark ? 'Desk dark' : 'Connected';
+  if (mode === 'demo') return 'Demo · Offline';
+  return {
+    disconnected: 'Disconnected',
+    reconnecting: 'Reconnecting…',
+    connected: live ? 'Connected · Live Control' : 'Connected · Monitor Mode',
+    revoked: 'Device approval expired or revoked · pair again at the desk',
+    incompatible: 'Incompatible host version · Monitor Mode',
+    unavailable: 'Controls unavailable at the desk · Monitor Mode',
+    stale: 'Show state outdated · synchronising…'
+  }[deskStatus] + (snapshot?.hostRole === 'backup' && deskStatus === 'connected' ? ' · Backup desk' : '');
 }
 
 function renderScenes() {
@@ -117,7 +122,7 @@ function renderFixtures() {
     return [pin];
   });
   $('pins').replaceChildren(...pins);
-  $('footprints').parentElement.hidden = !fixtures.some(item => item.footprint);
+  $('footprints').parentElement.hidden = !fixtures.some(item => (item.effectiveFootprint ?? item.footprint));
   renderControls(fixtures.filter(item => selected.has(item.id)));
   drawFootprints();
 }
@@ -132,7 +137,9 @@ function drawFootprints() {
   if (!$('footprints').checked) return;
   const ctx = canvas.getContext('2d');
   ctx.globalCompositeOperation = 'screen';
-  for (const { footprint: f, footprintOutput: output } of snapshot?.fixtures ?? []) {
+  for (const item of snapshot?.fixtures ?? []) {
+    const f = Object.hasOwn(item, 'effectiveFootprint') ? item.effectiveFootprint : item.footprint;
+    const output = item.footprintOutput;
     if (!f || !output?.some(n => n > 0)) continue;
     const peak = Math.max(...output);
     const rgb = output.map(value => Math.round(value * 255 / peak));
@@ -210,9 +217,19 @@ function renderControls(fixtures) {
 }
 
 function render() {
-  $('connection').textContent = connectionStatus();
+  $('desk-status').textContent = connectionStatus();
+  $('go-live').hidden = mode === 'demo';
+  $('go-live').textContent = live ? 'Monitor Mode' : 'Go Live';
+  $('go-live').setAttribute('aria-pressed', String(live));
+  $('go-live').disabled = busy || (!live && (deskStatus !== 'connected' || snapshot?.permission === 'viewer'));
+  $('master-control').hidden = !Number.isFinite(snapshot?.master);
+  $('master').disabled = !canControl();
+  if (Number.isFinite(snapshot?.master) && !editingSlider) {
+    $('master').value = Math.round(snapshot.master * 100);
+    $('master-value').value = $('master').value + '%';
+  }
   if (!snapshot) {
-    $('cue').textContent = connectionError ? 'Desk connection unavailable' : 'Connecting to desk…';
+    $('cue').textContent = deskStatus === 'reconnecting' ? 'Connecting to desk…' : connectionStatus();
     return;
   }
   const scene = snapshot.scenes.find(item => item.id === snapshot.sceneId);
@@ -240,35 +257,39 @@ function selectFixture(id, modifier) {
   renderFixtures();
 }
 
-function applyResult(result) {
-  if (result.snapshot) {
-    const key = JSON.stringify(result.snapshot);
-    const changed = !connected || key !== fingerprint;
-    snapshot = result.snapshot;
-    fingerprint = key;
-    connected = true;
-    connectionError = undefined;
-    return changed;
-  }
-  if (result.status && result.status !== 401) return false;
-  const changed = connected || result.error !== connectionError;
-  connected = false;
-  connectionError = result.error;
-  if (changed) report(result.status === 401 ? 'Desk approval required. Pair again at the desk.' : result.error);
+function applyResult(result, poll = false) {
+  const previousStatus = deskStatus;
+  const previousLive = live;
+  deskStatus = result.status;
+  live = result.live;
+  if (result.error && (!poll || lastError !== result.error)) report(result.error);
+  if (!poll || result.error) lastError = result.error;
+  if (poll && !result.error && deskStatus === 'connected') lastError = undefined;
+  if (poll && previousLive && !live && !result.error) report('Returned to Monitor Mode. Press Go Live to resume.');
+  const statusChanged = previousStatus !== deskStatus || previousLive !== live;
+  if (!result.snapshot) return statusChanged;
+  const { sequence, frame, channelFrame, captureFrame, profiles, ...next } = result.snapshot;
+  if (poll && !statusChanged && (editingSlider || document.activeElement?.type === 'color')) return false;
+  const key = JSON.stringify(next);
+  const changed = statusChanged || key !== fingerprint;
+  snapshot = next;
+  fingerprint = key;
   return changed;
 }
 
 let polling = false;
 async function refresh() {
-  if (mode !== 'live' || busy || polling || editingSlider || document.activeElement?.type === 'color') return;
+  if (mode !== 'live' || busy || polling) return;
   polling = true;
   const generation = requestGeneration;
   try {
     const result = await api.state();
-    if (mode === 'live' && generation === requestGeneration && !busy && !editingSlider &&
-        document.activeElement?.type !== 'color' && applyResult(result)) render();
+    if (mode === 'live' && generation === requestGeneration && !busy && applyResult(result, true)) render();
   } catch {
-    if (mode === 'live' && generation === requestGeneration && applyResult({ error: 'Could not reach the desk.' })) render();
+    if (mode === 'live' && generation === requestGeneration) {
+      await api.mode(false).catch(() => {});
+      if (generation === requestGeneration && applyResult({ status: 'reconnecting', live: false, error: 'Could not reach the desk.' }, true)) render();
+    }
   } finally { polling = false; }
 }
 
@@ -286,8 +307,10 @@ async function send(command) {
     const result = await api.command(command);
     if (mode !== 'live') return;
     applyResult(result);
-    if (result.error) report(result.error);
-  } catch (error) { report(error.message); }
+  } catch (error) {
+    await api.mode(false).catch(() => {});
+    applyResult({status: 'reconnecting', live: false, error: error.message});
+  }
   finally {
     busy = false;
     render();
@@ -299,8 +322,9 @@ function openLive() {
   mode = 'live';
   requestGeneration++;
   snapshot = undefined;
-  connected = false;
-  connectionError = undefined;
+  live = false;
+  lastError = undefined;
+  deskStatus = 'reconnecting';
   fingerprint = undefined;
   selected.clear();
   $('cue').textContent = 'Connecting to desk…';
@@ -315,8 +339,8 @@ function openLive() {
   $('clear').hidden = true;
   $('footprints').parentElement.hidden = true;
   $('controls').replaceChildren();
-  $('connection').textContent = connectionStatus();
   showConsole();
+  render();
   refresh();
 }
 
@@ -337,20 +361,37 @@ $('pairing').querySelector('form').onsubmit = async event => {
   } finally { $('submit').disabled = false; }
 };
 $('retry').onclick = openLive;
-$('connection').onclick = () => {
+$('connection').onclick = async () => {
   if (busy) return;
+  const wasLive = mode === 'live';
   mode = undefined;
+  requestGeneration++;
+  if (wasLive) await api.mode(false).catch(() => {});
+  live = false;
   $('console').hidden = true;
   $('welcome').hidden = false;
 };
 $('demo').onclick = () => {
   mode = 'demo';
   snapshot = demoState();
-  connected = true;
+  live = false;
   selected.clear();
   showConsole();
   render();
 };
+$('go-live').onclick = async () => {
+  if (busy || mode !== 'live') return;
+  busy = true;
+  requestGeneration++;
+  try { applyResult(await api.mode(!live)); }
+  catch (error) {
+    await api.mode(false).catch(() => {});
+    applyResult({ status: 'reconnecting', live: false, error: error.message });
+  } finally { busy = false; render(); }
+};
+$('master').onpointerdown = () => { editingSlider = true; };
+$('master').oninput = () => { $('master-value').value = $('master').value + '%'; };
+$('master').onchange = () => send({ op: 'master', value: Number($('master').value) });
 $('scene-tab').onclick = () => setView('scenes');
 $('fixture-tab').onclick = () => setView('fixtures');
 $('folders').onchange = event => { folder = event.target.value; renderScenes(); };
