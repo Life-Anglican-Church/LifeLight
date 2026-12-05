@@ -1,0 +1,45 @@
+{
+  "name": "lifelight-remote",
+  "version": "0.1.1",
+  "private": true,
+  "description": "LifeLIGHT touchscreen lighting remote",
+  "author": "Life Anglican Church",
+  "type": "module",
+  "main": "main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "build:windows": "electron-builder --win nsis --x64 --publish never"
+  },
+  "dependencies": {
+    "jsqr": "1.4.0"
+  },
+  "devDependencies": {
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "org.lifeac.lighting.remote",
+    "publish": null,
+    "productName": "LifeLIGHT Remote",
+    "directories": {
+      "output": "../dist/remote"
+    },
+    "files": [
+      "*.mjs",
+      "*.js",
+      "*.cjs",
+      "*.html",
+      "*.css",
+      "assets/**"
+    ],
+    "win": {
+      "icon": "assets/lifelight.ico",
+      "signExecutable": false
+    },
+    "nsis": {
+      "differentialPackage": false,
+      "installerIcon": "assets/lifelight.ico",
+      "artifactName": "LifeLIGHT-Remote-Setup-${version}-${arch}.exe"
+    }
+  }
+}

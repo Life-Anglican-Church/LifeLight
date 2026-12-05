@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<title>LifeLIGHT Remote</title>
+<link rel="stylesheet" href="remote.css">
+<script defer src="demo.js"></script>
+<script defer src="ui.js"></script>
+</head>
+<body>
+<section id="welcome">
+  <img alt="LifeLIGHT" src="assets/lifelight-wordmark.png">
+  <div class="entry-actions">
+    <button id="pair" class="accent">Pair at the desk</button>
+    <button id="retry" hidden>Reconnect</button>
+    <button id="demo">Try demo</button>
+  </div>
+</section>
+<section id="console" hidden>
+  <header class="brand">
+    <img alt="LifeLIGHT" src="assets/lifelight-wordmark.png">
+    <button id="connection" title="Connection options"></button>
+    <button id="theme" aria-label="Toggle light or dark theme" title="Toggle theme">◐</button>
+  </header>
+  <section class="current">
+    <small>Live cue</small>
+    <strong id="cue"></strong>
+    <button id="release-all" hidden>Release all adjustments</button>
+  </section>
+  <main id="workspace">
+    <section id="scenes">
+      <label class="selector">Scene folder <select id="folders"></select></label>
+      <div id="scene-grid"></div>
+    </section>
+    <section id="fixtures" hidden>
+      <div class="stage-panel">
+        <div class="stage-heading"><h2>Stage</h2><label><input type="checkbox" id="footprints" checked> Footprints</label></div>
+        <div id="stage"><img alt="Stage" src="assets/stage.jpg"><canvas></canvas><div id="pins"></div></div>
+        <div class="fixture-choices">
+          <label class="selector">Fixture group <select id="groups"></select></label>
+          <label class="selector">Individual fixture <select id="individual"></select></label>
+          <label><input type="checkbox" id="multi"> Add to selection</label>
+          <button id="clear" hidden>Clear selection</button>
+        </div>
+      </div>
+      <div id="controls"></div>
+    </section>
+  </main>
+  <nav aria-label="Console views">
+    <button id="scene-tab" aria-pressed="true"><span aria-hidden="true">▦</span> Scenes</button>
+    <button id="fixture-tab" aria-pressed="false"><span aria-hidden="true">◈</span> Fixtures</button>
+  </nav>
+</section>
+<p id="message" role="status" hidden></p>
+<dialog id="pairing">
+  <form>
+    <h2>Pair at the desk</h2>
+    <p>On the lighting desk open Paired Android devices and choose Pair Android device.</p>
+    <p>On this PC use <kbd>Win + Shift + S</kbd> to copy an image of that QR. If the desk is on another PC, open the QR image on this PC first. Capture the full code including its white border.</p>
+    <label class="selector">Device name <input id="device" maxlength="60" placeholder="Production touchscreen"></label>
+    <p id="pair-error" role="status" hidden></p>
+    <div class="dialog-actions"><button id="cancel" type="button">Cancel</button><button id="submit" class="accent">Pair from clipboard</button></div>
+  </form>
+</dialog>
+</body>
+</html>
