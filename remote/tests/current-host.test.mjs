@@ -99,7 +99,7 @@ test('Windows Remote interoperates with the maintained host over pinned HTTPS', 
       return result.snapshot;
     };
     const rgb = initial.fixtures.find(f => f.colour && Object.hasOwn(f.levels,'dimmer:1'));
-    const mover = initial.fixtures.find(f => Object.hasOwn(f.levels,'pan:1') && Object.hasOwn(f.levels,'tilt:1'));
+    const mover = initial.fixtures.find(f => f.id !== rgb.id && Object.hasOwn(f.levels,'pan:1') && Object.hasOwn(f.levels,'tilt:1'));
     assert.ok(rgb && mover);
     assert.equal((await command('cue',{sceneId:second.id})).sceneId, second.id);
     await command('adjust',{ids:[rgb.id],key:'dimmer:1',value:42});

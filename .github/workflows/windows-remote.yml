@@ -24,6 +24,42 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build:windows
+      - name: Smoke-test a per-user upgrade from 0.1.1
+        shell: pwsh
+        run: |
+          $scratch = Join-Path $env:RUNNER_TEMP 'lifelight-remote-upgrade'
+          New-Item -ItemType Directory $scratch | Out-Null
+          $zip = Join-Path $scratch 'previous.zip'
+          Invoke-WebRequest 'https://codeload.github.com/Life-Anglican-Church/LifeLight/zip/refs/heads/windows-remote-v0.1.1' -OutFile $zip
+          Expand-Archive $zip $scratch
+          $old = Join-Path $scratch 'previous.exe'
+          $parts = Get-ChildItem $scratch -Recurse -Filter 'installer.part*' | Sort-Object Name
+          $output = [IO.File]::Create($old)
+          try {
+            foreach ($part in $parts) {
+              $inputStream = $part.OpenRead()
+              try { $inputStream.CopyTo($output) } finally { $inputStream.Dispose() }
+            }
+          } finally { $output.Dispose() }
+          if ((Get-FileHash $old -Algorithm SHA256).Hash.ToLowerInvariant() -ne '1846d300a5c4afed8194dbf6874d363c6a674aeb8bd04f4be56e3084c578c8b6') {
+            throw 'Unexpected 0.1.1 installer checksum'
+          }
+          function Install-Remote($installer, $expectedVersion) {
+            $process = Start-Process -FilePath $installer -ArgumentList '/S' -Wait -PassThru
+            if ($process.ExitCode -ne 0) { throw "Setup exited with $($process.ExitCode)" }
+            $entry = Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+              Where-Object { $_.DisplayName -like 'LifeLIGHT Remote*' -and $_.DisplayVersion -eq $expectedVersion }
+            if (-not $entry) { throw "Missing installed version $expectedVersion" }
+          }
+          Install-Remote $old '0.1.1'
+          $data = Join-Path $env:APPDATA 'LifeLIGHT Remote'
+          New-Item -Path $data -ItemType Directory -Force | Out-Null
+          $marker = Join-Path $data 'desk-approval'
+          Set-Content $marker 'upgrade-retention-test'
+          $version = node -p "require('./package.json').version"
+          $current = (Get-Item "../dist/remote/LifeLIGHT-Remote-Setup-$version-x64.exe").FullName
+          Install-Remote $current $version
+          if ((Get-Content $marker -Raw).Trim() -ne 'upgrade-retention-test') { throw 'Upgrade did not retain user data' }
       - name: Verify version and hash
         shell: pwsh
         run: |
